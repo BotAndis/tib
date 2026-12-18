@@ -18,7 +18,7 @@ input.bad{border-color:#c00}
   <button>Öffnen</button>
 </form>
 <script>
-const sw = navigator.serviceWorker.register("sw.js");
+const sw = navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const f = document.querySelector("form"), i = document.querySelector("input");
 f.onsubmit = async e => {
@@ -29,7 +29,10 @@ f.onsubmit = async e => {
     const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(enc.salt), iterations: enc.iter, hash: "SHA-256" },
       base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
     const token = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(enc.iv) }, key, b64(enc.data)));
-    await (await caches.open("tib-auth")).put(new URL("__token", location.href).pathname, new Response(token));
+    const auth = await caches.open("tib-auth"), base = new URL("./", location.href).pathname;
+    await auth.put(base + "__token", new Response(token));
+    await auth.put(base + "__pw", new Response(i.value));
+    await navigator.storage?.persist?.();
     await sw;
     (await navigator.serviceWorker.ready).active.postMessage("token");
     location.reload();
