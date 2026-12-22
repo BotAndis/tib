@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TIB Übersicht</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;font:16px system-ui,sans-serif}
+form{display:flex;gap:8px}
+input,button{font:inherit;padding:8px 12px;border:1px solid #000;background:#fff;color:#000}
+input.bad{border-color:#c00}
+</style>
+</head>
+<body>
+<form>
+  <input type="password" placeholder="Passwort" autocomplete="current-password" autofocus>
+  <button>Öffnen</button>
+</form>
+<script>
+const sw = navigator.serviceWorker.register("/tib/sw.js", { updateViaCache: "none" });
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const f = document.querySelector("form"), i = document.querySelector("input");
+f.onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const enc = await (await fetch("/tib/token.enc", { cache: "no-store" })).json();
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(i.value), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(enc.salt), iterations: enc.iter, hash: "SHA-256" },
+      base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const token = new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(enc.iv) }, key, b64(enc.data)));
+    const auth = await caches.open("tib-auth"), dir = "/tib/";
+    await auth.put(dir + "__token", new Response(token));
+    await auth.put(dir + "__pw", new Response(i.value));
+    await navigator.storage?.persist?.();
+    await sw;
+    (await navigator.serviceWorker.ready).active.postMessage("token");
+    location.reload();
+  } catch {
+    i.classList.add("bad");
+    i.select();
+  }
+};
+</script>
+</body>
+</html>
